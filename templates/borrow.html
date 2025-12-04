@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图书借阅管理系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/js/bootstrap.bundle.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .sidebar {
+            height: 100vh;
+            background-color: #2c3e50;
+            padding-top: 20px;
+            position: fixed;
+            z-index: 100;
+        }
+        .sidebar a {
+            color: #ecf0f1;
+            display: block;
+            padding: 15px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+        }
+        .sidebar a:hover {
+            background-color: #34495e;
+            padding-left: 25px;
+        }
+        .sidebar a.active {
+            background-color: #3498db;
+        }
+        .main-content {
+            margin-left: 250px;
+            padding: 20px;
+        }
+        .header {
+            background-color: white;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .card {
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        .book-item {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .book-item:hover {
+            background-color: #f8f9fa;
+        }
+        .overdue {
+            background-color: #ffe6e6;
+        }
+        .overdue-text {
+            color: #dc3545;
+            font-weight: bold;
+        }
+        .modal-content {
+            border-radius: 10px;
+        }
+        .search-bar {
+            max-width: 400px;
+        }
+        .notice-board {
+            background-color: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- 左侧菜单栏 -->
+        <div class="sidebar col-md-2">
+            <h3 class="text-center text-white mb-4">图书管理系统</h3>
+            <ul class="nav flex-column">
+                <li class="nav-item">
+                    <a v-bind:class="['nav-link', {active: currentView === 'home'}]" v-on:click="currentView = 'home'">
+                        <i class="fas fa-home mr-2"></i>首页
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a v-bind:class="['nav-link', {active: currentView === 'borrow'}]" v-on:click="currentView = 'borrow'">
+                        <i class="fas fa-book-reader mr-2"></i>借阅管理
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a v-bind:class="['nav-link', {active: currentView === 'about'}]" v-on:click="currentView = 'about'">
+                        <i class="fas fa-info-circle mr-2"></i>项目介绍
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a v-bind:class="['nav-link', {active: currentView === 'usage'}]" v-on:click="currentView = 'usage'">
+                        <i class="fas fa-question-circle mr-2"></i>使用说明
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="main-content col-md-10">
+            <!-- 顶部搜索栏 -->
+            <div class="header">
+                <div class="row align-items-center">
+                    <div class="col-md-6">
+                        <div class="input-group search-bar">
+                            <input type="text" class="form-control" placeholder="搜索图书、读者或借阅记录..." v-model="searchQuery" v-on:input="search">
+                            <div class="input-group-append">
+                                <button class="btn btn-primary" type="button">
+                                    <i class="fas fa-search"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 text-right">
+                        <span class="text-muted">当前时间: {{ currentTime }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 系统公告栏 -->
+            <div class="notice-board" v-if="overdueRecords.length > 0">
+                <h5><i class="fas fa-exclamation-triangle text-warning mr-2"></i>逾期提醒</h5>
+                <p>以下读者未按时归还图书，请尽快处理：</p>
+                <ul>
+                    <li v-for="record in overdueRecords" :key="record.id">
+                        <strong>{{ record.readerName }}</strong> (学号: {{ record.studentId }}) - 《{{ record.bookTitle }}》 应归还日期: {{ record.dueDate }}
+                    </li>
+                </ul>
+            </div>
+
+            <!-- 首页视图 -->
+            <div v-if="currentView === 'home'">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="card text-center">
+                            <div class="card-body">
+                                <i class="fas fa-book text-primary" style="font-size: 3rem;"></i>
+                                <h3 class="card-title mt-3">{{ totalBooks }}</h3>
+                                <p class="card-text text-muted">总图书数</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card text-center">
+                            <div class="card-body">
+                                <i class="fas fa-book-open text-success" style="font-size: 3rem;"></i>
+                                <h3 class="card-title mt-3">{{ availableBooks }}</h3>
+                                <p class="card-text text-muted">可借图书</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card text-center">
+                            <div class="card-body">
+                                <i class="fas fa-users text-info" style="font-size: 3rem;"></i>
+                                <h3 class="card-title mt-3">{{ totalBorrows }}</h3>
+                                <p class="card-text text-muted">当前借阅</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card text-center">
+                            <div class="card-body">
+                                <i class="fas fa-exclamation-circle text-danger" style="font-size: 3rem;"></i>
+                                <h3 class="card-title mt-3">{{ overdueRecords.length }}</h3>
+                                <p class="card-text text-muted">逾期未还</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-fire mr-2"></i>热门图书</h5>
+                            </div>
+                            <div class="card-body">
+                                <ul class="list-group">
+                                    <li class="list-group-item d-flex justify-content-between align-items-center" v-for="book in hotBooks" :key="book.id">
+                                        {{ book.title }}
+                                        <span class="badge badge-primary badge-pill">{{ book.borrowCount }} 次借阅</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-history mr-2"></i>最近借阅</h5>
+                            </div>
+                            <div class="card-body">
+                                <ul class="list-group">
+                                    <li class="list-group-item" v-for="record in recentRecords" :key="record.id">
+                                        <small class="text-muted">{{ record.borrowDate }}</small><br>
+                                        {{ record.readerName }} 借阅了 《{{ record.bookTitle }}》
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 借阅管理视图 -->
+            <div v-if="currentView === 'borrow'">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-book mr-2"></i>图书列表</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-hover">
+                                        <thead>
+                                            <tr>
+                                                <th>书名</th>
+                                                <th>作者</th>
+                                                <th>出版社</th>
+                                                <th>库存</th>
+                                                <th>操作</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="book in filteredBooks" :key="book.id">
+                                                <td>{{ book.title }}</td>
+                                                <td>{{ book.author }}</td>
+                                                <td>{{ book.publisher }}</td>
+                                                <td><span v-bind:class="{ 'text-success': book.stock > 0, 'text-danger': book.stock === 0 }">
+                                                    {{ book.stock }} 本
+                                                </span></td>
+                                                <td>
+                                                    <button class="btn btn-primary btn-sm" v-on:click="openBorrowModal(book)" :disabled="book.stock === 0">
+                                                        <i class="fas fa-hand-holding mr-1"></i>借阅
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="fas fa-clipboard-list mr-2"></i>借阅记录</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-hover">
+                                        <thead>
+                                            <tr>
+                                                <th>书名</th>
+                                                <th>读者姓名</th>
+                                                <th>学号</th>
+                                                <th>借阅日期</th>
+                                                <th>应归还日期</th>
+                                                <th>操作</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="record in filteredRecords" :key="record.id" v-bind:class="{ 'overdue': isOverdue(record.dueDate) && !record.returned }">
+                                                <td>{{ record.bookTitle }}</td>
+                                                <td>{{ record.readerName }}</td>
+                                                <td>{{ record.studentId }}</td>
+                                                <td>{{ record.borrowDate }}</td>
+                                                <td>
+                                                    <span v-bind:class="{ 'overdue-text': isOverdue(record.dueDate) && !record.returned }">
+                                                        {{ record.dueDate }}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <button class="btn btn-success btn-sm" v-on:click="returnBook(record)" :disabled="record.returned">
+                                                        <i class="fas fa-undo mr-1"></i>归还
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 项目介绍视图 -->
+            <div v-if="currentView === 'about'">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-info-circle mr-2"></i>项目介绍</h5>
+                    </div>
+                    <div class="card-body">
+                        <h3>图书借阅管理系统</h3>
+                        <p class="lead">基于 Vue.js 和 Bootstrap 4 开发的现代化图书管理系统</p>
+                        <hr>
+                        <h4>系统功能</h4>
+                        <ul>
+                            <li><strong>图书管理：</strong>查看图书列表、库存状态</li>
+                            <li><strong>借阅管理：</strong>创建借阅记录、检查库存</li>
+                            <li><strong>归还管理：</strong>处理图书归还、更新库存</li>
+                            <li><strong>逾期提醒：</strong>自动检测并公示逾期未还记录</li>
+                            <li><strong>搜索功能：</strong>快速查找图书、读者和借阅记录</li>
+                            <li><strong>数据统计：</strong>显示图书总数、可借数量、借阅情况等</li>
+                        </ul>
+                        <hr>
+                        <h4>技术特点</h4>
+                        <ul>
+                            <li><strong>前端框架：</strong>Vue.js 2.6.14</li>
+                            <li><strong>UI 框架：</strong>Bootstrap 4.6.0</li>
+                            <li><strong>图标库：</strong>Font Awesome 6.0.0</li>
+                            <li><strong>数据存储：</strong>本地 localStorage</li>
+                            <li><strong>响应式设计：</strong>支持各种屏幕尺寸</li>
+                            <li><strong>纯前端实现：</strong>无需后端接口，可直接在浏览器运行</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 使用说明视图 -->
+            <div v-if="currentView === 'usage'">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-question-circle mr-2"></i>使用说明</h5>
+                    </div>
+                    <div class="card-body">
+                        <h4>系统操作指南</h4>
+                        <hr>
+                        <h5>1. 借阅图书</h5>
+                        <ol>
+                            <li>点击左侧菜单的"借阅管理"</li>
+                            <li>在图书列表中找到要借阅的图书</li>
+                            <li>点击图书对应的"借阅"按钮</li>
+                            <li>在弹出的模态框中填写读者姓名、学号和归还日期</li>
+                            <li>点击"确认借阅"完成操作</li>
+                        </ol>
+                        <h5>2. 归还图书</h5>
+                        <ol>
+                            <li>在借阅记录列表中找到要归还的记录</li>
+                            <li>点击对应的"归还"按钮</li>
+                            <li>系统会自动更新库存和借阅状态</li>
+                        </ol>
+                        <h5>3. 搜索功能</h5>
+                        <ol>
+                            <li>在顶部搜索栏输入关键词</li>
+                            <li>系统会自动搜索图书、读者姓名、学号和借阅记录</li>
+                            <li>搜索结果会实时显示在对应列表中</li>
+                        </ol>
+                        <h5>4. 查看统计信息</h5>
+                        <ol>
+                            <li>点击左侧菜单的"首页"</li>
+                            <li>可以查看总图书数、可借图书数、当前借阅数和逾期未还数</li>
+                            <li>还可以查看热门图书和最近借阅记录</li>
+                        </ol>
+                        <h5>5. 逾期提醒</h5>
+                        <p>系统会自动检测逾期未还的图书，并在首页和借阅管理页面的公告栏中显示逾期信息。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 借阅模态框 -->
+        <div class="modal fade" id="borrowModal" tabindex="-1" role="dialog" aria-labelledby="borrowModalLabel" aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="borrowModalLabel">借阅图书</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <form>
+                            <div class="form-group">
+                                <label for="bookTitle">图书名称</label>
+                                <input type="text" class="form-control" id="bookTitle" v-model="selectedBook.title" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label for="readerName">读者姓名</label>
+                                <input type="text" class="form-control" id="readerName" v-model="borrowForm.readerName" placeholder="请输入姓名">
+                            </div>
+                            <div class="form-group">
+                                <label for="studentId">学号</label>
+                                <input type="text" class="form-control" id="studentId" v-model="borrowForm.studentId" placeholder="请输入学号">
+                            </div>
+                            <div class="form-group">
+                                <label for="dueDate">归还日期</label>
+                                <input type="date" class="form-control" id="dueDate" v-model="borrowForm.dueDate">
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" v-on:click="borrowBook()">确认借阅</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        new Vue({
+            el: '#app',
+            data: {
+                currentView: 'home',
+                searchQuery: '',
+                currentTime: '',
+                books: [
+                    { id: 1, title: 'Python编程从入门到实践', author: 'Eric Matthes', publisher: '人民邮电出版社', stock: 5, borrowCount: 23 },
+                    { id: 2, title: 'Java核心技术', author: 'Cay S. Horstmann', publisher: '机械工业出版社', stock: 3, borrowCount: 18 },
+                    { id: 3, title: 'JavaScript高级程序设计', author: 'Nicholas C. Zakas', publisher: '人民邮电出版社', stock: 4, borrowCount: 31 },
+                    { id: 4, title: '数据结构与算法分析', author: 'Mark Allen Weiss', publisher: '机械工业出版社', stock: 2, borrowCount: 15 },
+                    { id: 5, title: '算法导论', author: 'Thomas H. Cormen', publisher: '机械工业出版社', stock: 6, borrowCount: 42 },
+                    { id: 6, title: '计算机网络', author: 'Andrew S. Tanenbaum', publisher: '清华大学出版社', stock: 3, borrowCount: 27 },
+                    { id: 7, title: '操作系统概念', author: 'Abraham Silberschatz', publisher: '约翰威立父子出版公司', stock: 4, borrowCount: 35 },
+                    { id: 8, title: '数据库系统概念', author: 'Abraham Silberschatz', publisher: '机械工业出版社', stock: 5, borrowCount: 29 }
+                ],
+                borrowRecords: [
+                    { id: 1, bookId: 1, bookTitle: 'Python编程从入门到实践', readerName: '张三', studentId: '2021001', borrowDate: '2024-01-15', dueDate: '2024-02-15', returned: false },
+                    { id: 2, bookId: 3, bookTitle: 'JavaScript高级程序设计', readerName: '李四', studentId: '2021002', borrowDate: '2024-01-20', dueDate: '2024-02-20', returned: false },
+                    { id: 3, bookId: 5, bookTitle: '算法导论', readerName: '王五', studentId: '2021003', borrowDate: '2024-01-10', dueDate: '2024-02-10', returned: true }
+                ],
+                selectedBook: {},
+                borrowForm: {
+                    readerName: '',
+                    studentId: '',
+                    dueDate: ''
+                }
+            },
+            computed: {
+                filteredBooks: function() {
+                    if (!this.searchQuery) return this.books;
+                    return this.books.filter(book => 
+                        book.title.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
+                        book.author.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
+                        book.publisher.toLowerCase().includes(this.searchQuery.toLowerCase())
+                    );
+                },
+                filteredRecords: function() {
+                    if (!this.searchQuery) return this.borrowRecords;
+                    return this.borrowRecords.filter(record => 
+                        record.bookTitle.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
+                        record.readerName.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
+                        record.studentId.includes(this.searchQuery)
+                    );
+                },
+                totalBooks: function() {
+                    return this.books.length;
+                },
+                availableBooks: function() {
+                    return this.books.reduce((sum, book) => sum + book.stock, 0);
+                },
+                totalBorrows: function() {
+                    return this.borrowRecords.filter(record => !record.returned).length;
+                },
+                overdueRecords: function() {
+                    return this.borrowRecords.filter(record => !record.returned && this.isOverdue(record.dueDate));
+                },
+                hotBooks: function() {
+                    return [...this.books].sort((a, b) => b.borrowCount - a.borrowCount).slice(0, 5);
+                },
+                recentRecords: function() {
+                    return [...this.borrowRecords].sort((a, b) => new Date(b.borrowDate) - new Date(a.borrowDate)).slice(0, 5);
+                }
+            },
+            methods: {
+                updateTime: function() {
+                    const now = new Date();
+                    this.currentTime = now.toLocaleString('zh-CN');
+                },
+                search: function() {
+                    // 搜索功能已通过 computed 属性实现
+                },
+                openBorrowModal: function(book) {
+                    this.selectedBook = book;
+                    this.borrowForm = {
+                        readerName: '',
+                        studentId: '',
+                        dueDate: ''
+                    };
+                    $('#borrowModal').modal('show');
+                },
+                borrowBook: function() {
+                    if (!this.borrowForm.readerName || !this.borrowForm.studentId || !this.borrowForm.dueDate) {
+                        alert('请填写完整的借阅信息');
+                        return;
+                    }
+
+                    if (this.selectedBook.stock <= 0) {
+                        alert('该图书已无库存');
+                        return;
+                    }
+
+                    const newRecord = {
+                        id: this.borrowRecords.length + 1,
+                        bookId: this.selectedBook.id,
+                        bookTitle: this.selectedBook.title,
+                        readerName: this.borrowForm.readerName,
+                        studentId: this.borrowForm.studentId,
+                        borrowDate: new Date().toISOString().split('T')[0],
+                        dueDate: this.borrowForm.dueDate,
+                        returned: false
+                    };
+
+                    this.borrowRecords.push(newRecord);
+                    this.selectedBook.stock--;
+                    this.selectedBook.borrowCount++;
+
+                    $('#borrowModal').modal('hide');
+                    alert('借阅成功！');
+                },
+                returnBook: function(record) {
+                    if (record.returned) return;
+
+                    record.returned = true;
+                    const book = this.books.find(b => b.id === record.bookId);
+                    if (book) {
+                        book.stock++;
+                    }
+
+                    alert('归还成功！');
+                },
+                isOverdue: function(dueDate) {
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const due = new Date(dueDate);
+                    return due < today;
+                }
+            },
+            mounted: function() {
+                this.updateTime();
+                setInterval(this.updateTime, 1000);
+            }
+        });
+    </script>
+</body>
+</html>

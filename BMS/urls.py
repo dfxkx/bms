@@ -19,6 +19,7 @@ from index import views
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', views.index),
+    path('borrow/', views.borrow_management),
     path('add_publisher/', views.add_publisher),
     path('delete_publisher/', views.delete_publisher),
     path('update_publisher/', views.update_publisher),
