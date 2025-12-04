@@ -22,6 +22,14 @@ def index(request):
                   {"all_publisher": all_publisher, 'all_book': all_book, 'all_author': all_author,
                    'page_num': page_num})
 
+def borrow_management(request):
+    """
+    借书管理界面视图函数
+    :param request:
+    :return:借书管理界面
+    """
+    return render(request, 'borrow.html')
+
 
 def add_publisher(request):
     """
