@@ -23,6 +23,14 @@ def index(request):
                    'page_num': page_num})
 
 
+def vue_index(request):
+    """
+    Vue.js版本的图书管理系统首页视图函数
+    :param request:
+    :return:Vue.js版本的图书管理系统页面
+    """
+    return render(request, 'vue_index.html')
+
 def add_publisher(request):
     """
     添加出版社视图函数
